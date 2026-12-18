@@ -9,6 +9,7 @@ import { VisitModel } from "../../src/models/visit.ts";
 
 export interface TestApp {
   post(path: string, body: unknown, tenant?: string): Promise<{ status: number; body: any }>;
+  get(path: string): Promise<{ status: number; text: string }>;
   close(): Promise<void>;
 }
 
@@ -23,6 +24,10 @@ export async function startTestApp(...appArguments: Parameters<typeof createApp>
       if (tenant) headers["X-Tenant-Id"] = tenant;
       const response = await fetch(baseUrl + path, { method: "POST", headers, body: JSON.stringify(body) });
       return { status: response.status, body: await response.json() };
+    },
+    async get(path) {
+      const response = await fetch(baseUrl + path);
+      return { status: response.status, text: await response.text() };
     },
     async close() {
       server.closeAllConnections();
