@@ -9,12 +9,14 @@ import { matchRoute } from "./http/matchRoute.ts";
 import { requireTenant } from "./http/tenant.ts";
 
 const OPENAPI_FILE = fileURLToPath(new URL("../openapi.yaml", import.meta.url));
+const PUBLIC_DIR = fileURLToPath(new URL("../public", import.meta.url));
 
 // `send` defaults to the real notify.ts; tests pass their own to control failures.
 export function createApp(options: { send?: SendFn } = {}): Express {
   const app = express();
   app.use(express.json());
 
+  app.use(express.static(PUBLIC_DIR));
   app.get("/openapi.yaml", (_req, res) => res.sendFile(OPENAPI_FILE));
   app.use("/docs", Scalar({ url: "/openapi.yaml", telemetry: false }));
 

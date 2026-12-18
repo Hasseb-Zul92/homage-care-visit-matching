@@ -19,6 +19,12 @@ test("serves the OpenAPI spec describing both endpoints", async () => {
   assert.match(text, /\/api\/assign:/);
 });
 
+test("serves the static page", async () => {
+  const { status, text } = await app.get("/");
+  assert.equal(status, 200);
+  assert.match(text, /<title>Care visit matching<\/title>/);
+});
+
 test("serves the Scalar API reference pointed at the spec", async () => {
   const { status, text } = await app.get("/docs");
   assert.equal(status, 200);
