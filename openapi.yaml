@@ -1,0 +1,285 @@
+openapi: 3.0.3
+info:
+  title: Care visit matching and assignment API
+  version: 1.0.0
+  description: |
+    Finds care professionals for a home care visit and assigns one of them.
+
+    Every request names the organization it acts for in the `X-Tenant-Id` header.
+    Visits and care recipients are only reachable from their own organization.
+    Care professionals are matched across all organizations.
+
+    The sample data has two organizations: `pineapple-care` (visits 001-004, 007, 008)
+    and `orange-care` (visits 005, 006, 009, 010).
+servers:
+  - url: /
+tags:
+  - name: Matching
+  - name: Assignment
+paths:
+  /api/match:
+    post:
+      tags: [Matching]
+      summary: Rank the care professionals who can take a visit
+      description: |
+        A care professional is returned only if they perform every service the visit
+        needs, work on that weekday, and have no overlapping visit.
+
+        The list is ordered by past visits to the same care recipient (more first), then
+        by distance to the care recipient (nearer first). Nothing is saved.
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MatchRequest"
+      responses:
+        "200":
+          description: The visit and its ranked matches. An empty list is a valid answer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MatchResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The visit is already assigned (status pending or informed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/assign:
+    post:
+      tags: [Assignment]
+      summary: Assign a visit to a care professional and inform them
+      description: |
+        Books the care professional's calendar, assigns the visit, then sends the
+        notification, retrying temporary failures up to four times.
+
+        `success` is true only when the care professional was informed. If they could
+        not be informed the visit is saved with status `flagged` and `success` is false.
+        A flagged visit can be assigned again, to the same or another care professional.
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignRequest"
+      responses:
+        "200":
+          description: The visit was assigned. Check `success` and `visit.status`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssignResponse"
+              examples:
+                informed:
+                  summary: The care professional was informed
+                  value:
+                    success: true
+                    message: Visit 003 is assigned to Nurul Huda binte Ismail, who has been informed.
+                    visit:
+                      id: "003"
+                      status: informed
+                      careProfessionalId: CP-1
+                      assignedAt: "2027-11-20T02:15:00.000Z"
+                    notification:
+                      attempts: 1
+                      lastError: null
+                flagged:
+                  summary: The care professional could not be informed
+                  value:
+                    success: false
+                    message: Visit 003 is assigned to Nurul Huda binte Ismail, but they could not be informed. The visit is flagged for follow-up.
+                    visit:
+                      id: "003"
+                      status: flagged
+                      careProfessionalId: CP-1
+                      assignedAt: "2027-11-20T02:15:00.000Z"
+                    notification:
+                      attempts: 4
+                      lastError: "NetworkError: Network error while sending notification"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: |
+            The visit is already assigned, the care professional already has a visit at
+            that time, or another request changed the visit first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: The care professional lacks a required service or does not work that day.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+components:
+  parameters:
+    TenantId:
+      name: X-Tenant-Id
+      in: header
+      required: true
+      description: Slug of the organization the request acts for.
+      schema:
+        type: string
+        example: pineapple-care
+  responses:
+    BadRequest:
+      description: The header or a required field is missing, or the body is not valid JSON.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: |
+        The organization, visit or care professional does not exist. A visit that belongs
+        to another organization is also reported as not found.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    MatchRequest:
+      type: object
+      required: [visitId]
+      properties:
+        visitId:
+          type: string
+          example: "003"
+    AssignRequest:
+      type: object
+      required: [visitId, careProfessionalId]
+      properties:
+        visitId:
+          type: string
+          example: "003"
+        careProfessionalId:
+          type: string
+          example: CP-1
+    VisitStatus:
+      type: string
+      enum: [unassigned, pending, informed, flagged]
+      description: |
+        `unassigned`: no care professional yet.
+        `pending`: chosen but not yet told.
+        `informed`: told; the assignment is successful.
+        `flagged`: could not be told; needs follow-up.
+    MatchResponse:
+      type: object
+      required: [visit, matches, leftOut]
+      properties:
+        visit:
+          type: object
+          properties:
+            id:
+              type: string
+              example: "003"
+            status:
+              $ref: "#/components/schemas/VisitStatus"
+            careRecipient:
+              type: string
+              example: Siti Aminah binte Abdullah
+            startAt:
+              type: string
+              format: date-time
+              example: "2027-11-24T10:00:00+08:00"
+            endAt:
+              type: string
+              format: date-time
+              example: "2027-11-24T12:00:00+08:00"
+            services:
+              type: array
+              items:
+                type: string
+              example: ["personal care & hygiene"]
+        matches:
+          type: array
+          items:
+            $ref: "#/components/schemas/Match"
+        leftOut:
+          type: object
+          description: Care professionals who perform the services but were left out, by reason.
+          properties:
+            notWorkingThatDay:
+              type: integer
+              example: 1
+            alreadyBooked:
+              type: integer
+              example: 0
+    Match:
+      type: object
+      properties:
+        rank:
+          type: integer
+          example: 1
+        careProfessionalId:
+          type: string
+          example: CP-1
+        name:
+          type: string
+          example: Nurul Huda binte Ismail
+        role:
+          type: string
+          example: Enrolled Nurse
+        pastVisits:
+          type: integer
+          description: Earlier visits to this care recipient where they were informed.
+          example: 0
+        distanceKm:
+          type: number
+          nullable: true
+          description: Straight-line distance to the care recipient; null when unknown.
+          example: 1.1
+    AssignResponse:
+      type: object
+      required: [success, message, visit, notification]
+      properties:
+        success:
+          type: boolean
+          description: True only when the care professional was informed.
+        message:
+          type: string
+        visit:
+          type: object
+          properties:
+            id:
+              type: string
+            status:
+              $ref: "#/components/schemas/VisitStatus"
+            careProfessionalId:
+              type: string
+            assignedAt:
+              type: string
+              format: date-time
+        notification:
+          type: object
+          properties:
+            attempts:
+              type: integer
+            lastError:
+              type: string
+              nullable: true
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              example: not_found
+            message:
+              type: string
+              example: Visit "999" not found
