@@ -1,17 +1,3 @@
-// The safety net for the "pool" tenant model.
-//
-// All organizations share the same collections, and each record carries the id of the
-// organization that owns it. That only keeps organizations apart if EVERY query filters
-// on organizationId, and a filter is easy to forget. This plugin turns a forgotten filter
-// into an error instead of a data leak: a query on a protected collection that does not
-// name an organization is refused before it reaches the database.
-//
-// A query that really must look across organizations has to say so explicitly:
-//
-//     Model.find({ ... }).setOptions({ crossOrganization: true })
-//
-// which makes every such exception easy to find in a code review.
-
 import type { MongooseQueryMiddleware, Query, Schema } from "mongoose";
 
 const GUARDED_OPERATIONS: MongooseQueryMiddleware[] = [
@@ -29,6 +15,8 @@ const GUARDED_OPERATIONS: MongooseQueryMiddleware[] = [
   "replaceOne",
 ];
 
+// Refuses any query that does not filter by organizationId, so a forgotten filter is an
+// error instead of a data leak. Opt out with .setOptions({ crossOrganization: true }).
 export function tenantScoped(schema: Schema): void {
   schema.pre(GUARDED_OPERATIONS, { document: false, query: true }, function (this: Query<unknown, unknown>) {
     if (this.getOptions().crossOrganization === true) return;
@@ -40,8 +28,6 @@ export function tenantScoped(schema: Schema): void {
     }
   });
 
-  // Aggregations have no filter object; require the pipeline to start by selecting one
-  // organization.
   schema.pre("aggregate", function () {
     const firstStage = this.pipeline()[0] as { $match?: { organizationId?: unknown } } | undefined;
     if (firstStage?.$match?.organizationId == null) {

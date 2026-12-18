@@ -1,9 +1,3 @@
-// carerecipients: the demand side. Each care recipient belongs to exactly one organization
-// and is only ever reachable from inside it.
-//
-// The care plan is embedded because it is always read together with the care recipient
-// and has no life of its own.
-
 import { Schema, model } from "mongoose";
 import type { Types } from "mongoose";
 import {
@@ -20,11 +14,11 @@ import type { Address, GeoPoint } from "./shared.ts";
 import { tenantScoped } from "./tenantScoped.ts";
 
 export interface CarePlan {
-  services: string[]; // lower-case; every visit must cover all of them
-  frequency: string; // "Daily", "3 times a week": kept as written, informational only
-  daysOfWeek: number[]; // 0 = Sunday ... 6 = Saturday
+  services: string[];
+  frequency: string;
+  daysOfWeek: number[];
   startTime: string; // "08:00" Singapore time
-  endTime: string; // "09:00" Singapore time
+  endTime: string;
   serviceStartDate: string; // "2027-12-01"
 }
 
@@ -37,12 +31,12 @@ export interface NextOfKin {
 export interface CareRecipient {
   _id: Types.ObjectId;
   organizationId: Types.ObjectId;
-  code: string; // "CR-1"
-  name: string; // display name exactly as written in the case heading
+  code: string;
+  name: string;
   firstName: string;
   lastName: string;
   gender: string;
-  dateOfBirth: string; // "1941-03-14"
+  dateOfBirth: string;
   address: Address;
   location: GeoPoint | null;
   preferredLanguages: string[];

@@ -1,9 +1,3 @@
-// careprofessionals: the supply side (caregivers, nurses, therapists).
-//
-// Each one is registered under an organization, like every other record. Matching and
-// assignment deliberately search across ALL organizations, because the care recipient is
-// best served by the best match, not by whoever shares an organization with them.
-
 import { Schema, model } from "mongoose";
 import type { Types } from "mongoose";
 import {
@@ -17,35 +11,29 @@ import {
 import type { Address, GeoPoint } from "./shared.ts";
 import { tenantScoped } from "./tenantScoped.ts";
 
-/**
- * One booked time slot. The list of bookings is the care professional's calendar.
- *
- * It lives on the care professional's own record so that "is this person free, and if so
- * book them" can be a single update of a single record, which MongoDB guarantees is
- * atomic. That is what makes double-booking impossible (see assignment/assign.ts).
- */
 export interface Booking {
   visitId: Types.ObjectId;
   startAt: Date;
-  endAt: Date; // exclusive: a slot ending at 09:00 does not clash with one starting at 09:00
+  endAt: Date; // exclusive
 }
 
 export interface CareProfessional {
   _id: Types.ObjectId;
-  organizationId: Types.ObjectId; // the organization they are registered under
-  code: string; // "CP-1"
-  name: string; // display name exactly as written in the roster heading
+  organizationId: Types.ObjectId;
+  code: string;
+  name: string;
   firstName: string;
   lastName: string;
   gender: string;
-  role: string; // "Enrolled Nurse"
+  role: string;
   address: Address;
-  location: GeoPoint | null; // looked up once from the address; null if the lookup failed
-  services: string[]; // lower-case, e.g. "wound dressing"
-  languages: string[]; // lower-case, e.g. "malay"
+  location: GeoPoint | null;
+  services: string[];
+  languages: string[];
   email: string;
   phone: string;
-  availableDays: number[]; // 0 = Sunday ... 6 = Saturday
+  availableDays: number[];
+  // The calendar. Kept on this record so "free? then book" is one atomic update.
   bookings: Booking[];
   schemaVersion: number;
 }

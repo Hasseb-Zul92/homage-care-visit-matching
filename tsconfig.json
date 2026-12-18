@@ -4,20 +4,12 @@
     "module": "nodenext",
     "strict": true,
     "noEmit": true,
-
-    // Node 26 runs .ts files directly by stripping types. These three options make the
-    // compiler reject any syntax that cannot simply be erased (enums, namespaces,
-    // parameter properties) and require explicit `import type` and `.ts` extensions.
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true,
-
-    // Extra safety on top of "strict". ("noImplicitOverride" is deliberately left off:
-    // src/notify.ts must not be modified and does not use the `override` keyword.)
     "noUncheckedIndexedAccess": true,
     "noFallthroughCasesInSwitch": true,
     "forceConsistentCasingInFileNames": true,
-
     "skipLibCheck": true,
     "types": ["node"]
   },
