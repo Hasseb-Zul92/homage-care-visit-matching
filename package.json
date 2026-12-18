@@ -25,6 +25,7 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
+    "@scalar/express-api-reference": "0.10.51",
     "express": "^5.3.0",
     "mongoose": "^9.12.1"
   }
