@@ -9,6 +9,10 @@ info:
     Visits and care recipients are only reachable from their own organization.
     Care professionals are matched across all organizations.
 
+    Visits are assumed to exist already: the system that books them is outside this
+    service, and here they are loaded from the sample documents. To stay within the
+    scope of the brief there is no endpoint for creating visits.
+
     The sample data has two organizations: `pineapple-care` (visits 001-004, 007, 008)
     and `orange-care` (visits 005, 006, 009, 010).
 servers:
