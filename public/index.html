@@ -29,7 +29,7 @@
         background: var(--page);
       }
       main {
-        max-width: 860px;
+        max-width: 900px;
         margin: 0 auto;
         padding: 32px 20px 64px;
       }
@@ -47,9 +47,25 @@
       h2 {
         margin: 0 0 12px;
         font-size: 1.1rem;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
       }
       a {
         color: var(--accent);
+      }
+      code,
+      pre {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      .endpoint {
+        padding: 2px 10px;
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: #fff;
+        background: var(--ink);
+        border-radius: 6px;
       }
       .card {
         margin-top: 20px;
@@ -57,6 +73,14 @@
         background: var(--surface);
         border: 1px solid var(--line);
         border-radius: 10px;
+      }
+      .columns {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 20px;
+      }
+      .columns .card {
+        margin-top: 0;
       }
       form {
         display: flex;
@@ -73,9 +97,10 @@
       input {
         font: inherit;
         padding: 8px 10px;
+        width: 100%;
+        min-width: 120px;
         border: 1px solid #8792a2;
         border-radius: 6px;
-        min-width: 200px;
       }
       button {
         font: inherit;
@@ -175,6 +200,15 @@
         color: var(--warn);
         background: var(--warn-bg);
       }
+      pre {
+        margin: 0;
+        padding: 14px;
+        overflow-x: auto;
+        font-size: 0.85rem;
+        color: #e6edf5;
+        background: #1a2433;
+        border-radius: 8px;
+      }
     </style>
   </head>
   <body>
@@ -185,22 +219,45 @@
       </header>
 
       <section class="card">
-        <form id="match-form">
-          <label>
-            Organization
-            <input id="tenant" value="pineapple-care" required autocomplete="off" />
-          </label>
-          <label>
-            Visit id
-            <input id="visit-id" value="003" required autocomplete="off" />
-          </label>
-          <button id="match-button" type="submit">Find matches</button>
-        </form>
+        <label>
+          Organization (sent as the X-Tenant-Id header)
+          <input id="tenant" value="pineapple-care" required autocomplete="off" />
+        </label>
         <p class="hint">
           Sample data: <strong>pineapple-care</strong> has visits 001-004, 007 and 008;
-          <strong>orange-care</strong> has 005, 006, 009 and 010.
+          <strong>orange-care</strong> has 005, 006, 009 and 010. Care professionals are CP-1 to CP-4.
         </p>
       </section>
+
+      <div class="columns" style="margin-top: 20px">
+        <section class="card">
+          <h2>1. Find matches <code class="endpoint">POST /api/match</code></h2>
+          <form id="match-form">
+            <label>
+              Visit id
+              <input id="match-visit-id" value="003" required autocomplete="off" />
+            </label>
+            <button type="submit">Find matches</button>
+          </form>
+          <p class="hint">Ranks the care professionals who can take the visit. Changes nothing.</p>
+        </section>
+
+        <section class="card">
+          <h2>2. Assign <code class="endpoint">POST /api/assign</code></h2>
+          <form id="assign-form">
+            <label>
+              Visit id
+              <input id="assign-visit-id" value="003" required autocomplete="off" />
+            </label>
+            <label>
+              Care professional id
+              <input id="assign-professional-id" value="CP-1" required autocomplete="off" />
+            </label>
+            <button type="submit">Assign</button>
+          </form>
+          <p class="hint">Assigns the visit and informs the care professional.</p>
+        </section>
+      </div>
 
       <div id="notice" role="status" aria-live="polite"></div>
 
@@ -229,6 +286,11 @@
         </div>
         <p id="left-out" class="hint"></p>
       </section>
+
+      <section id="response-card" class="card" hidden>
+        <h2>Last response <code id="response-endpoint" class="endpoint"></code></h2>
+        <pre id="response-body"></pre>
+      </section>
     </main>
 
     <script>
@@ -241,6 +303,12 @@
         return node;
       }
 
+      function showResponse(path, status, data) {
+        $("response-endpoint").textContent = `POST ${path} → ${status}`;
+        $("response-body").textContent = JSON.stringify(data, null, 2);
+        $("response-card").hidden = false;
+      }
+
       async function post(path, body) {
         const response = await fetch(path, {
           method: "POST",
@@ -248,6 +316,7 @@
           body: JSON.stringify(body),
         });
         const data = await response.json();
+        showResponse(path, response.status, data);
         if (!response.ok) throw new Error(data.error?.message ?? `Request failed (${response.status})`);
         return data;
       }
@@ -263,8 +332,7 @@
         const status = element("dd");
         status.append(element("span", visit.status, `status ${visit.status}`));
 
-        const details = $("visit-details");
-        details.replaceChildren(
+        $("visit-details").replaceChildren(
           element("dt", "Visit"), element("dd", visit.id),
           element("dt", "Status"), status,
           element("dt", "Care recipient"), element("dd", visit.careRecipient),
@@ -279,7 +347,11 @@
           const assign = element("button", "Assign");
           assign.type = "button";
           assign.setAttribute("aria-label", `Assign ${match.name}`);
-          assign.addEventListener("click", () => assignVisit(visitId, match.careProfessionalId));
+          assign.addEventListener("click", () => {
+            $("assign-visit-id").value = visitId;
+            $("assign-professional-id").value = match.careProfessionalId;
+            assignVisit();
+          });
 
           const row = element("tr");
           const action = element("td");
@@ -304,49 +376,59 @@
         $("matches-card").hidden = false;
       }
 
+      function setBusy(busy) {
+        for (const button of document.querySelectorAll("button")) button.disabled = busy;
+      }
+
       async function findMatches() {
-        const visitId = $("visit-id").value.trim();
+        const visitId = $("match-visit-id").value.trim();
         try {
           const result = await post("/api/match", { visitId });
           showVisit(result.visit);
           showMatches(visitId, result.matches, result.leftOut);
-          return true;
+          $("assign-visit-id").value = visitId;
         } catch (error) {
           $("visit-card").hidden = true;
           $("matches-card").hidden = true;
           showNotice("bad", error.message);
-          return false;
         }
       }
 
-      async function assignVisit(visitId, careProfessionalId) {
-        for (const button of document.querySelectorAll("button")) button.disabled = true;
+      async function assignVisit() {
+        const visitId = $("assign-visit-id").value.trim();
+        const careProfessionalId = $("assign-professional-id").value.trim();
+        setBusy(true);
         try {
           const result = await post("/api/assign", { visitId, careProfessionalId });
+          $("matches-card").hidden = true;
+          $("visit-card").hidden = true;
           if (result.success) {
             showNotice("good", result.message, `Notification attempts: ${result.notification.attempts}`);
-            $("matches-card").hidden = true;
-            const status = document.querySelector("#visit-details .status");
-            status.textContent = result.visit.status;
-            status.className = `status ${result.visit.status}`;
           } else {
-            // A flagged visit can be assigned again, so show its matches once more.
-            await findMatches();
-            showNotice("warn", result.message, `Reason: ${result.notification.lastError}`);
+            showNotice(
+              "warn",
+              result.message,
+              `Reason: ${result.notification.lastError}. A flagged visit can be assigned again.`,
+            );
           }
         } catch (error) {
           showNotice("bad", error.message);
         } finally {
-          for (const button of document.querySelectorAll("button")) button.disabled = false;
+          setBusy(false);
         }
       }
 
       $("match-form").addEventListener("submit", async (event) => {
         event.preventDefault();
         $("notice").replaceChildren();
-        $("match-button").disabled = true;
+        setBusy(true);
         await findMatches();
-        $("match-button").disabled = false;
+        setBusy(false);
+      });
+
+      $("assign-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        assignVisit();
       });
     </script>
   </body>
