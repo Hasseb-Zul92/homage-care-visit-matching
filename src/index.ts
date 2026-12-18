@@ -1,17 +1,16 @@
-import express from "express";
 import mongoose from "mongoose";
+import { createApp } from "./app.ts";
+import { config } from "./config.ts";
+import { seedDatabase } from "./ingest/seed.ts";
 
-const PORT = Number(process.env.PORT ?? 3000);
-const MONGO_URL = process.env.MONGO_URL ?? "mongodb://localhost:27017/app";
+await mongoose.connect(config.mongoUrl);
 
-await mongoose.connect(MONGO_URL);
+if (config.seedOnStart) {
+  const { counts, warnings } = await seedDatabase();
+  console.log("Loaded docs:", counts);
+  for (const warning of warnings) console.warn(`Warning: ${warning}`);
+}
 
-const app = express();
-
-app.get("/", (_req, res) => {
-  res.send("Hello, world!");
-});
-
-app.listen(PORT, () => {
-  console.log(`Listening on http://localhost:${PORT}`);
+createApp().listen(config.port, () => {
+  console.log(`Listening on http://localhost:${config.port}`);
 });
