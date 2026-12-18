@@ -18,7 +18,16 @@ export function createApp(options: { send?: SendFn } = {}): Express {
 
   app.use(express.static(PUBLIC_DIR));
   app.get("/openapi.yaml", (_req, res) => res.sendFile(OPENAPI_FILE));
-  app.use("/docs", Scalar({ url: "/openapi.yaml", telemetry: false }));
+  app.use(
+    "/docs",
+    Scalar({
+      url: "/openapi.yaml",
+      telemetry: false,
+      defaultOpenAllTags: true,
+      showDeveloperTools: "never",
+      agent: { disabled: true },
+    }),
+  );
 
   const api = express.Router();
   api.use(requireTenant);
