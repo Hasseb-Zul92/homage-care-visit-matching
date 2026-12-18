@@ -76,17 +76,24 @@ export function parseClockTime(value: string): number {
   return (hour % 12) * 60 + minute + (isPm ? 12 * 60 : 0);
 }
 
+/** 510 -> "08:30" */
+function toClockString(minutes: number): string {
+  const hours = String(Math.floor(minutes / 60)).padStart(2, "0");
+  const mins = String(minutes % 60).padStart(2, "0");
+  return `${hours}:${mins}`;
+}
+
 /**
- * "8:00 AM – 9:00 AM" -> { startMinute: 480, endMinute: 540 }.
+ * "8:00 AM – 9:00 AM" -> { startTime: "08:00", endTime: "09:00" } (24 hour clock).
  * The documents mix en dashes and plain hyphens as the separator, so accept both.
  */
-export function parseTimeWindow(value: string): { startMinute: number; endMinute: number } {
+export function parseTimeWindow(value: string): { startTime: string; endTime: string } {
   const parts = value.split(/\s+[–—-]\s+/);
   if (parts.length !== 2) throw new Error(`Unrecognised time window: "${value}"`);
   const startMinute = parseClockTime(parts[0]!);
   const endMinute = parseClockTime(parts[1]!);
   if (endMinute <= startMinute) throw new Error(`Time window ends before it starts: "${value}"`);
-  return { startMinute, endMinute };
+  return { startTime: toClockString(startMinute), endTime: toClockString(endMinute) };
 }
 
 /** "14 March 1941" -> "1941-03-14". Calendar dates are kept as ISO strings, not instants. */

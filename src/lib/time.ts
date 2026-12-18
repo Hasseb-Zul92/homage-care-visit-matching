@@ -38,6 +38,20 @@ export function sgtTimeString(instant: Date): string {
   return asSgtWallClock(instant).toISOString().slice(11, 16);
 }
 
+/** The instant written with Singapore's offset, e.g. "2027-11-24T10:00:00+08:00". */
+export function toSgtIso(instant: Date): string {
+  return `${asSgtWallClock(instant).toISOString().slice(0, 19)}+08:00`;
+}
+
+/** Minutes from one "HH:MM" clock time to a later one on the same day. */
+export function minutesBetween(startTime: string, endTime: string): number {
+  const toMinutes = (clock: string) => {
+    const [hours, minutes] = clock.split(":").map(Number);
+    return hours! * 60 + minutes!;
+  };
+  return toMinutes(endTime) - toMinutes(startTime);
+}
+
 /** Human readable, e.g. "Wed 24 Nov 2027, 10:00-12:00 SGT". */
 export function formatSgtRange(start: Date, end: Date): string {
   const s = asSgtWallClock(start);
